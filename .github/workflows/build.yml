@@ -7,19 +7,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Unzip project
         run: unzip -q IconStyler.zip
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
-      - name: Build
+
+      - name: Build app
         working-directory: IconStyler
         run: gradle assembleDebug --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: iconstyler-debug
           path: IconStyler/app/build/outputs/apk/debug/*.apk
+
+      # Если в корне репозитория лежит iconstyler_pack.zip (экспорт из приложения),
+      # из него собирается готовый APK-иконпак.
+      - name: Check for icon pack zip
+        id: pack
+        run: |
+          if [ -f iconstyler_pack.zip ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Build icon pack
+        if: steps.pack.outputs.found == 'true'
+        run: |
+          unzip -q -o iconstyler_pack.zip -d IconStyler/iconpack/app/src/main
+          mkdir -p IconStyler/iconpack/app/src/main/assets
+          cp IconStyler/iconpack/app/src/main/res/xml/appfilter.xml IconStyler/iconpack/app/src/main/assets/appfilter.xml
+          cd IconStyler/iconpack
+          gradle assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: steps.pack.outputs.found == 'true'
+        with:
+          name: iconstyler-pack
+          path: IconStyler/iconpack/app/build/outputs/apk/debug/*.apk
